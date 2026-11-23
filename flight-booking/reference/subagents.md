@@ -31,13 +31,15 @@ Call `spawn_subagents` with one task. The sub-agent asks one question at a time 
 
 ## flight_freeze — collect contact + passenger details
 
-Spawn one sub-agent to collect the booking contact and passenger details before freezing a quote.
+Spawn one sub-agent to collect the booking contact and passenger details before creating a payment link or freezing a quote.
+
+Before spawning, look for the contact's first name, last name, email and phone in your memory (the `<user_context>` block) and in this conversation, and list every value you found in the `objective` so the sub-agent only asks for what's missing. Known or collected, the details must be confirmed by the user before any payment link or quote is created.
 
 Call `spawn_subagents` with one task, The sub-agent asks one question at a time (never queue two), using the interactive tools:
 
 - **tasks**: Array, Required. One element:
   - **id**: `"flight_freeze"`.
-  - **objective**: `"Collect the booking contact and passenger details for the flight quote."`.
+  - **objective**: `"Collect the booking contact and passenger details for the flight <origin>–<destination> on <date>. Ask in <user language>. Already known: <details or 'nothing'>."`.
   - **output_format**: Markdown list — one `- key: value` per field. Keys:
 
     ```
@@ -48,7 +50,7 @@ Call `spawn_subagents` with one task, The sub-agent asks one question at a time 
     - contact_phone_country_code: <two-letter country code>
     - passengers: <JSON array of {first_name, last_name, birthday, gender, nationality, passenger_type}>
     ```
-  - **instructions**: Ask in the user's language. Ask one field at a time and **wait for each answer before the next**. Collect the contact first (first name, last name, email, phone number), then one passenger entry per traveller — the number of passengers must match the `adults`/`children`/`infants` counts from the search. For each passenger ask: first name, last name, birthday (YYYY-MM-DD), gender (M or F), nationality (two-letter country code), and set `passenger_type` (0=adult, 1=child, 2=infant) from the traveller's age. Validate dates and country codes.
+  - **instructions**: Ask in the user's language. Ask one field at a time and **wait for each answer before the next**. Ask each field only once and skip any field already in the objective. Collect the contact first (first name, last name, email, phone number), then one passenger entry per traveller — the number of passengers must match the `adults`/`children`/`infants` counts from the search. For each passenger ask: first name, last name, birthday (YYYY-MM-DD), gender (M or F), nationality (two-letter country code), and set `passenger_type` (0=adult, 1=child, 2=infant) from the traveller's age. Validate dates and country codes.
 
 ## flight filter — how to answer from an artifact
 

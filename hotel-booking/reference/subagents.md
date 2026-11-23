@@ -32,7 +32,11 @@ Call `spawn_subagents` with one task. The sub-agent asks one question at a time 
 
 ## hotel_freeze — collect guest details
 
-Spawn **exactly once** after the user picked a room and a payment method, before `POST /travel/account-book/quote`. **Never ask for guest details in the main conversation.** Write the `objective` yourself and include any detail the user already gave (name, email) so the sub-agent only asks for what's missing. Reuse its result for every retry of the quote — never spawn it again in the same booking.
+Spawn **at most once** after the user picked a room and a payment method, before `POST /travel/book` (card) or `POST /travel/account-book/quote` (USDT). **Never ask for guest details in the main conversation.**
+
+Before spawning, look for the lead guest's first name, last name, email and phone in your memory (the `<user_context>` block) and in this conversation. Write the `objective` yourself and list every value you found under "Already known" so the sub-agent only asks for what's missing. **If first name, last name and email are all known, do not spawn it** — use them directly. Reuse the result for every retry of the quote — never spawn it again in the same booking.
+
+Known or collected, the details must be confirmed by the user before any payment link or quote is created. Collecting them does not change the payment method: card continues with `POST /travel/book`, USDT with `POST /travel/account-book/quote`.
 
 The sub-agent collects **one person**: the lead guest, who is also the booking holder. Build both `holder` and `guests[0]` (`occupancy_number: 1`) from it. Only for more than one room, add a second task per extra room.
 

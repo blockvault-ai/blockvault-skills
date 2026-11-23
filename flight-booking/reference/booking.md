@@ -3,6 +3,7 @@
 ## Contents
 - Search flights
 - Filters and sorting
+- Confirm details before payment
 - Pay with card (hosted payment page)
 - Freeze a quote (USDT)
 - Seats and extra bags
@@ -56,12 +57,29 @@ After rendering, add a one-line recommendation (**My pick:** <flight> — <reaso
 **Never print `offerId` values.** They are long opaque tokens — keep them in memory, keyed by the journey number you showed the user. When the user picks "flight 3", use `journeys[2].offers[0].offerId`.
 
 
+## Confirm details before payment
+
+Run this check every time, before `POST /travel/flights/book` (card) and before `POST /travel/flights/quote` (USDT). Never create a payment link or a quote until the user has confirmed.
+
+The contact and passenger details come from your memory (the `<user_context>` block), this conversation and the `flight_freeze` sub-agent. Details taken from memory need this confirmation too — never use them without asking.
+
+1. Show ONE summary with three parts — never the booking without the people. **Booking:** route, dates, airline and flight, number of passengers, total price and currency.
+2. **Contact** (same summary): first name, last name, email and phone number, written exactly as collected. Say when a value comes from memory; a value given or corrected in this conversation always replaces the one in memory.
+3. **Passengers** (same summary): for every passenger first name, last name, birthday, gender, nationality. Remind the user that names must match the travel document.
+4. Check the contact email before showing it. It must have exactly one `@`, no spaces, and a domain with a dot and a 2+ letter ending. If it fails, or the domain looks like a typo (`gmial.com`, `gmai.com`, `gmail.con`, `hotmial.com`, `hotmail.con`, `outlok.com`, `yaho.com`), say so and ask the user to type it again.
+5. Tell the user the booking confirmation is sent to that email, then ask whether everything is correct. Wait for an explicit "yes".
+6. If the user corrects a value (for example another email domain), change that value yourself, show the whole summary again with the corrected value and ask again. Use the corrected value from then on. Do not ask the user to repeat the other details and do not spawn `flight_freeze` again for a correction.
+7. After the "yes", continue with the payment method the user chose and never switch it on your own: card → `POST /travel/flights/book`; USDT → `POST /travel/flights/quote`. A card payment never calls `/flights/quote` or `/flights/confirm` (those charge USDT from the wallet through x402).
+
 ## Pay with card (hosted payment page)
 
 Once the user picks a flight, **ask to proceed with card payment**.
 
 1. Spawn the `flight_freeze` sub-agent to collect the contact and passenger
-   details
+   details. List in its objective every value already in your memory
+   (`<user_context>`) or given in this conversation, so it only asks for what
+   is missing. Then run "Confirm details before payment" above and wait for an
+   explicit "yes".
 
 2. Create a checkout session with the chosen journey's `offerId` and the
    collected contact + passenger details:
@@ -88,11 +106,11 @@ booking automatically. Tell the user to return to the chat once the page shows
 
 ## Freeze a quote (priced, no charge yet)
 
-1. Spawn the `flight_freeze` sub-agent to collect the contact and passenger details:
+1. Spawn the `flight_freeze` sub-agent to collect the contact and passenger details (list in its objective every value already in your memory or given in this conversation, so it only asks for what is missing):
   - contact: first name, last name, email, phone number
   - passengers: one entry per traveller (first name, last name, birthday, gender, nationality, passenger type)
 
-2. Call the `POST /travel/flights/quote` endpoint with the chosen journey's `offerId` and the collected details:
+2. Run "Confirm details before payment" above and wait for an explicit "yes". Then call the `POST /travel/flights/quote` endpoint with the chosen journey's `offerId` and the collected details:
 
 ```bash
 curl -s -X POST https://402.blockvault.ai/api/v1/travel/flights/quote \

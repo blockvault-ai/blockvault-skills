@@ -5,6 +5,7 @@
 - Filter by amenities
 - Compare prices
 - Search rooms
+- Confirm details before payment
 - Pay with card (hosted payment page)
 - Freeze a quote (USDT)
 - Promo codes
@@ -101,9 +102,26 @@ Render the result emitting:
 
 After rendering, **ask the user** which room they want (by number). Wait for their answer.
 
+## Confirm details before payment
+
+Run this check every time, before `POST /travel/book` (card) and before `POST /travel/account-book/quote` (USDT). Never create a payment link or a quote until the user has confirmed.
+
+1. Get the lead guest's first name, last name and email (phone is optional). Look first in this conversation, then in your memory (the `<user_context>` block). A value the user gave or corrected in this conversation always replaces the one in memory. Spawn the `hotel_freeze` sub-agent only for the fields that are still missing, and pass the known ones in its objective so it never asks for them again. If first name, last name and email are all known, do not spawn it.
+2. Check the email. It must have exactly one `@`, no spaces, and a domain with a dot and a 2+ letter ending. If it fails, or the domain looks like a typo (`gmial.com`, `gmai.com`, `gmail.con`, `hotmial.com`, `hotmail.con`, `outlok.com`, `yaho.com`), say so and ask the user to type it again.
+3. Show ONE summary that contains both parts — never the booking without the guest:
+   - **Booking:** hotel, room, board, check-in and check-out dates, rooms and guests, total price and currency.
+   - **Lead guest:** first name, last name, email, and phone when given, written exactly as collected. Say when a value comes from memory.
+4. Tell the user the booking confirmation is sent to that email, then ask whether everything is correct. Wait for an explicit "yes". Details taken from memory need this confirmation too — never use them without asking.
+5. If the user corrects a value (for example another email domain), change that value yourself, show the whole summary again with the corrected value and ask again. Use the corrected value from then on. Do not ask the user to repeat the other details and do not spawn `hotel_freeze` again for a correction.
+6. After the "yes", continue with the payment method the user chose and never switch it on your own: card → "Pay with card"; USDT → "Freeze a quote".
+
+**Card:** the hosted payment page asks for the lead guest's name and email again. After the user confirms, tell them to enter exactly the confirmed name and email on that page.
+
 ## Pay with card (hosted payment page)
 
-Once the user picks a room, **ask to proceed with card payment**.
+Once the user picks a room, **ask to proceed with card payment**, then run "Confirm details before payment" above and wait for an explicit "yes".
+
+A card payment uses only `POST /travel/book`. Never call `/travel/account-book/quote` or `/travel/account-book/confirm` for a card payment: those charge USDT from the user's wallet through x402.
 
 1. Create a checkout session with the chosen room's `offerId`:
 
@@ -129,7 +147,9 @@ user to return to the chat once the page shows "Booking confirmed".
 
 ## Freeze a quote (priced, no charge yet)
 
-1. Spawn the `hotel_freeze` sub-agent (see the `subagents` reference) to collect the holder and one lead guest per room (first name, last name, email). Do not ask for them in the main conversation and do not quote before they are known.
+**USDT only.** Use this section only when the user chose to pay with USDT. For a card payment use "Pay with card" above.
+
+1. Run "Confirm details before payment" above: it takes the holder and one lead guest per room (first name, last name, email) from memory, or collects the missing fields with the `hotel_freeze` sub-agent (see the `subagents` reference). Do not ask for them in the main conversation, do not quote before they are known, and quote only after an explicit "yes".
 
 2. Call the `POST /travel/account-book/quote` endpoint with the chosen room's `offerId` and the guest's details:
   ```bash

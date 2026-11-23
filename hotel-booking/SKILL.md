@@ -107,21 +107,40 @@ Call `run_js` with:
 ### Step 4: Book the chosen room
 
 Once the user picks a room, **ask how they want to pay** (card or USDT), then
-follow the matching section of the `booking` reference:
+follow the matching section of the `booking` reference. The method the user
+chose is final for this booking: never switch it on your own, also after
+collecting the guest details.
 
-- **Card** → `POST /travel/book` → give the returned `payment_url` to the user
-  as a clickable markdown link. The hosted page collects the guest and
-  finalises the booking.
-- **USDT** →
+- **Card** → confirm the booking summary and the lead guest's name and email
+  with the user ("Confirm details before payment" in the `booking`
+  reference; take them from memory, or collect the missing ones with
+  `hotel_freeze`), then create the checkout session:
+
+  ```bash
+  curl -sS -X POST https://402.blockvault.ai/api/v1/travel/book \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer {{DELEGATE_JWT}}" \
+    -d '{"offer_id":"<room.offerId>"}'
+  ```
+
+  Give the returned `payment_url` to the user as a clickable markdown link.
+  The hosted page asks for the guest again and finalises the booking. A card
+  payment never calls `/account-book/quote` or `/account-book/confirm` (those
+  charge USDT from the wallet).
+- **USDT** (only when the user chose USDT) →
   1. Ask once whether the user has a **promo code** and offer the optional
      **add-ons** (Uber ride credit, eSIM data plan) — skip what the user already
      declined. Both are described in the `booking` reference ("Promo codes",
      "Add-ons"). Highlight perks and discounts the room already includes
      (`perks`, `discount_percent`).
-  2. **Spawn the `hotel_freeze` sub-agent once** (`subagents` reference) to
-     collect the lead guest; use it as both `holder` and `guests[0]`. Never ask
+  2. Take the lead guest's name and email from memory (`<user_context>`) when
+     they are there; otherwise **spawn the `hotel_freeze` sub-agent once**
+     (`subagents` reference) to collect the missing fields. Use the lead guest
+     as both `holder` and `guests[0]`. Never ask
      for names or emails in the main conversation, and never call
-     `/account-book/quote` without them.
+     `/account-book/quote` without them. Then show one summary with the
+     booking and the guest's name and email ("Confirm details before payment"
+     in the `booking` reference) and quote only after an explicit "yes".
   3. **410 on `/quote`** (offer expired) → re-run the Step 3 room search, pick
      the room with the same `name` and `board`, tell the user the new price and
      quote again with the same guest details (do not ask the user to choose

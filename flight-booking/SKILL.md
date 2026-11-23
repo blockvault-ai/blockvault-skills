@@ -73,16 +73,21 @@ After rendering, **ask the user** which flight they want (by number). Do not re-
 ### Step 3: Book the chosen flight
 
 Load the `booking` reference (if not already loaded) and follow the
-matching section:
+matching section. The payment method the user chose is final for this
+booking: never switch it on your own, also after collecting the details.
 
-- **Card** → collect contact + passenger details (`flight_freeze`), then
-  `POST /travel/flights/book` → give the returned `payment_url` to the user as
-  a clickable markdown link. The hosted page finalises the booking.
+- **Card** → collect contact + passenger details (`flight_freeze`; reuse what
+  is already in memory, `<user_context>`), confirm them with the user ("Confirm details before payment" in the `booking`
+  reference), then `POST /travel/flights/book` → give the returned
+  `payment_url` to the user as a clickable markdown link. The hosted page
+  finalises the booking.
 - **USDT** →
   1. Ask once for a promo code (skip if the user already declined).
   2. **Spawn the `flight_freeze` sub-agent** (`subagents` reference) to collect
      contact + passenger details. Never ask for them in the main conversation,
-     and never call `/flights/quote` without them.
+     and never call `/flights/quote` without them. Then confirm them with the
+     user ("Confirm details before payment" in the `booking` reference) and
+     quote only after an explicit "yes".
   3. Freeze the quote (`/flights/quote`), optionally add seats/bags
      (`/flights/quote/{quote_id}/services`), then confirm (`/flights/confirm`,
      charges on-chain via x402) only after an explicit "yes".
