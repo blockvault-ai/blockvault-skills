@@ -1,6 +1,6 @@
 ---
 name: agent-shopping
-description: Buy products on any website for the user with their saved card. The assistant's browser builds the cart first (find items, variants, quantities, subtotal); then a Crossmint Agent Checkout rebuilds that exact cart and pays only after the user approves the total in the card sheet. Use when the user asks to buy, order or purchase, or wants the final price with shipping and tax. For only adding items to a cart or comparing, use the browser tools alone.
+description: Shop on any website for the user in two phases. 1) The assistant's browser builds the cart and returns the item list (name, variant, quantity, price, product URL, subtotal). 2) That list is sent to a Crossmint Agent Checkout, which rebuilds the cart and pays with the user's saved card only after the user approves the total. Use when the user asks to add products to a cart, buy, order or purchase on a website, or wants the final price with shipping and tax.
 metadata:
   tool: bash
   category: tools
@@ -32,19 +32,27 @@ The two browsers do not share a session: Crossmint cannot see the cart you built
 
 ### Step 1: Build the cart in the browser
 
-1. Call `browser_open` with the store URL (or the product link the user gave).
-2. For each item, call `browser_act` to search, open the product page, choose the variant (size, color) and quantity, and add it to the cart. Ask the user when a choice is ambiguous.
-3. On each product page, note the page URL from the observation (`page.url`): it is the handover link for that item.
-4. Open the cart page and read every line: name, variant, quantity, price, and the subtotal. Fix anything that does not match the request.
-5. Call `browser_close`.
+1. Call `browser_open` with the product link the user gave, or the store's search results page for the first item when the store has one (a search URL with the query, e.g. `https://<store>/s?k=<words>`); otherwise the store home.
+2. For each item:
+   - Pick the product that best fits the user's words. "Cheap" / "barato" / "precio bajo" means the lowest price among results that match exactly; "good rating" means 4 stars or more with a meaningful number of reviews. Skip sponsored results that do not match, and products for other models or sizes.
+   - Open the product page, set the variant (size, color, model) and quantity, and add it to the cart.
+   - Note from that page: the product URL (`page.url`), exact name, variant, quantity and price.
+   - Ask the user only when two options fit equally well and differ in something they care about (model, size, color).
+3. Open the cart page and check every line against the request: item, variant, quantity, price, subtotal. Remove or fix anything that does not match.
+4. Call `browser_close`.
 
-### Step 2: Confirm the cart
+Keep it short: one search per item, no browsing of unrelated pages, no re-reading pages that did not change.
 
-Show the user the cart as a short list (item, variant, quantity, price) with the subtotal. Ask for delivery preference and the maximum they want to spend including shipping and tax. Do not continue without a yes and a cap.
+### Step 2: Show the items and confirm
+
+Show the cart as a short list (name, variant, quantity, price) and the subtotal. This list is the handover to Crossmint.
+
+- If the user asked only to fill the cart or see prices, stop here and offer to buy it.
+- To buy, you need: a yes to this exact list, the delivery preference and the maximum spend including shipping and tax. Ask in one message only for what the user has not already said. With all three, go to Step 3 without asking again.
 
 ### Step 3: Hand the cart to Crossmint
 
-Build `task` from the cart of Step 1, one line per item with its product URL, then the rule for the rest:
+Build `task` from the confirmed list of Step 2, one line per item with its product URL, then the rule for the rest:
 
 ```text
 Add these items to the cart, then check out and pay by card:
