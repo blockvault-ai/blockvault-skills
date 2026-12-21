@@ -1,6 +1,6 @@
 ---
 name: agent-shopping
-description: Buy a product on any website for the user with their saved card through Crossmint Agent Checkouts. The agent opens the store, picks the item, fills the checkout, and pays only after the user approves the exact total in the card sheet. Use when the user asks to buy, order, purchase, add to cart, or check the final price (with shipping and tax) of a product on a website.
+description: Buy a product on any website for the user with their saved card through Crossmint Agent Checkouts. The agent opens the store, picks the item, fills the checkout, and pays only after the user approves the exact total in the card sheet. Use only when the user wants to complete a purchase and pay (buy, order, purchase), or asks for the final checkout price with shipping and tax. Not for browsing, comparing, or only adding items to a cart: use the browser tools for that.
 metadata:
   tool: bash
   category: tools
