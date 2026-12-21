@@ -10,6 +10,16 @@ metadata:
 
 Discover and rank pools, then open and manage V2/V3/V4 LP positions non-custodial through BlockVault.
 
+## Instructions
+
+- **Help the user choose.** Compare pools by APY, impermanent-loss risk, fee tier and chain cost, and give a clear recommendation for their amount — don't just dump a list.
+- Detect the user's language and reply in that language.
+- **Never re-ask what the user already said** (amount, chain, pair, protocol). Take it from the conversation.
+- **Answer the user's questions first**, then continue the workflow.
+- **Do lookups in the same turn.** Resolve addresses, decimals, balances and quotes yourself; end the turn only to ask the user a decision or to report a result, never to announce the next lookup.
+- **Never auto-execute.** Every approval, swap, mint, withdraw and claim moves real funds: confirm it with the user first.
+- Show numbers rounded for people: APY and percentages with 2 decimals, USD with 2 decimals, token amounts with up to 6 significant digits.
+
 
 ## Reference files
 
@@ -54,10 +64,17 @@ Checklist:
 
 Stop if the user has no native gas on any supported chain.
 
+**Pick the chain** (unless the user named one). Add up the USD value the user holds on each supported chain, then:
+
+1. Keep the chains that hold at least the investment amount plus some native gas.
+2. Among them, prefer an L2 (Base, Arbitrum, Optimism, Polygon, Unichain) over Ethereum mainnet for amounts under about 500 USD: opening a position costs several transactions (approvals, swaps, mint).
+3. If no chain holds enough, pick a cheap L2 and plan to bridge the funds from the chain that holds the most (Step 3).
+
+Say which chain you picked and why in one sentence, with the balance it holds.
 
 ### Step 2: Discover pools
 
-Call the endpoint with `chainId` = the chain of the user's assets and `limit` = 50. 
+Call the endpoint with `chainId` = the chain picked in Step 1 and `limit` = 50. 
 The API returns a ranked list of pools with
 
 ```bash
@@ -71,12 +88,19 @@ Emit this exact artifact fence:
   {"artifact":"<artifact_path>","template":"uniswap-pools:pool-list"}
   ```
 ````
-Make a recommendation: <your recommendation> (score <score>, APY <apy>%, risk <risk>).
-Ask the user which pool they want to invest in (by number).
+Do not re-list the pools in Markdown — the card deck is the list. Then recommend one pool for the user's amount and risk in one or two sentences: name, score, APY, risk, and the trade-off (a high APY on a volatile pair carries impermanent-loss risk; a stable pair earns less but holds its value). Ask the user which pool they want (by number) and wait for the answer.
 
+### Step 3: Plan and confirm
 
+From the chosen pool, the wallet and the amount, build the plan and show it in one short message:
 
-### Step 3: Fund both sides
+- Pool, chain, protocol and amount in USD.
+- What the wallet already holds on that chain, and the swaps needed to fund the missing side and gas. If it holds less than the amount, say so and include the bridge from the chain that has the funds (source chain, token, amount).
+- Rough cost: the number of transactions and the estimated gas in USD. When gas is more than 10% of the amount, say so plainly and suggest a larger amount or a pair the wallet already holds.
+
+If the user has not chosen the protocol, ask for it in this message, with the trade-off (V3/V4 = concentrated, higher APY, out-of-range risk; V2 = full-range, simpler, no range risk); never assume one. If the pool is V2-only, use V2 without asking. Ask for the missing amount here too. Continue only after an explicit "yes".
+
+### Step 4: Fund both sides
 
 **3a. Resolve the pool.** From the chosen pool object, note `token0Address`, `token1Address`, `token0Decimals`, `token1Decimals`, `poolReferenceIdentifier`, `fee`, and `protocol`.
 
@@ -102,24 +126,31 @@ Call `run_js` with:
 - **function**: "add_asset"
 - **data**: `{"symbol":"<TOKEN_SYMBOL>","address":"<token0Address|token1Address>","decimals":<token0Decimals|token1Decimals>,"blockchain":"<chain>"}`
 
-Do not proceed to Step 4 until both sides are funded and the wallet has enough gas.
-
-### Step 4: Confirm the protocol with the user
-
-**Ask the user which protocol they want**. 
-
-After the user confirms the protocol, load the appropriate reference file protocol:
-  Call `run_js` with:
-  - **function**: "read_skill_reference"
-  - **data**: `{"skill":"uniswap-pools","file":"<protocol>"}`
-
-Present the trade-off in well structured sentences (V3/V4 = concentrated, higher APY, out-of-range risk; V2 = full-range, simpler, no range risk). If the pool is V2-only, skip the question and use V2.
+Do not proceed to Step 5 until both sides are funded and the wallet has enough gas.
 
 ### Step 5: Open the position
-Based on the protocol, follow the appropriate workflow.
+
+Load the reference for the confirmed protocol:
+
+Call `run_js` with:
+- **function**: "read_skill_reference"
+- **data**: `{"skill":"uniswap-pools","file":"<v2|v3|v4>"}`
+
+Follow its workflow. Report the result with the transaction hash and the position id from the tool output; never invent them.
 
 ## Manage positions
 Based on  the protocol, follow the appropriate workflow.
 
 ### Withdraw / exit
 Based on  the protocol, follow the appropriate workflow.
+
+## Follow-up questions
+
+When the user asks about the rendered pools ("which one is safest", "only stablecoins"), answer from the artifact with one `text_editor` query; do not call the API again unless they ask for another chain.
+
+## Constraints
+
+- **Never invent** pool data, prices, amounts, addresses or transaction hashes.
+- **No state file.** Keep the chosen pool, plan and quotes in memory.
+- **Every transaction requires explicit user intent** — confirm before approvals, swaps, mints, withdrawals and fee claims.
+- 402 → credit top-up. 4xx with `detail` → read it, fix the request and tell the user what changed.
