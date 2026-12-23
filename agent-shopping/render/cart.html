@@ -1,0 +1,18 @@
+<div class="artifact-swiper shopping-deck" data-swiper='{"slidesPerView":1.1,"spaceBetween":12,"pagination":true}'>
+  <div class="swiper-wrapper">
+    {% for item in data.items %}
+    <div class="swiper-slide">
+      <div class="shopping-product">
+        {% if item.image %}<img src="{{ item.image }}" alt="{{ item.name }}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />{% endif %}
+        <div class="shopping-details">
+          <div>{{ loop.index }}. <a href="{{ item.url }}" rel="noopener noreferrer">{{ item.name }}</a></div>
+          {% if item.variant %}<div class="artifact-meta">{{ item.variant }}</div>{% endif %}
+          <strong>{% if data.kind == 'cart' %}{{ item.quantity }} × {% endif %}{{ item.unitPrice }} {{ data.currency }}</strong>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="swiper-pagination"></div>
+</div>
+{% if data.kind == 'cart' %}<p><strong>Σ {{ data.subtotal }} {{ data.currency }}</strong></p>{% endif %}

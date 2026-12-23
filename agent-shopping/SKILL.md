@@ -1,130 +1,41 @@
 ---
 name: agent-shopping
-description: Shop on any website for the user in two phases. 1) The assistant's browser builds the cart and returns the item list (name, variant, quantity, price, product URL, subtotal). 2) That list is sent to a Crossmint Agent Checkout, which rebuilds the cart and pays with the user's saved card only after the user approves the total. Use when the user asks to add products to a cart, buy, order or purchase on a website, or wants the final price with shipping and tax.
+description: Find, compare, show photos and select products across stores. Build or edit a shopping cart from verified product pages. Use for shopping or the discovery phase of a purchase. Return the selected items to the caller, never pay.
 metadata:
-  tool: bash
   category: tools
   enabled: true
-  secrets:
-    - key: DELEGATE_JWT
-      description: BlockVault delegate API session token, issued via SIWE wallet sign-in.
-      siwe:
-        provider: delegate
-        blockchain: ethereum
 ---
 
-# Agent Shopping
+# Shopping assistant
 
-Buy on any merchant website for the user in two phases. **Cart:** you build the cart in the assistant's browser (`browser_open` / `browser_act`). **Payment:** a Crossmint checkout browser receives that cart, fills the checkout and pays; the user's card stays in Crossmint's vault and is charged only through a limit the user approves in the app. You never see or handle card data.
+Reply in the user's language. Reuse known constraints. Take initiative on research, not spending. Distinguish comparing alternatives, building a cart and proceeding to checkout.
 
-The two browsers do not share a session: Crossmint cannot see the cart you built. You hand it over as the exact product page URLs, variants and quantities you added.
+**On a short follow-up** such as “the first one”, resolve the item against the displayed choices and recover the original goal from the conversation. If the original request was to buy, the selection completes discovery, not the purchase. Load the checkout skill now for the next decision. If the original goal was comparison or cart only, do not start checkout. Never end a purchase turn with a subtotal and no next decision.
 
-## Instructions
+### Step 1: Understand the purchase and find products
 
-- Detect the user's language and reply in that language.
-- **Never ask for, type, or repeat card numbers, expiry dates, CVCs or passwords.** If the user shares them, tell them not to and continue without them.
-- **Physical goods and real-world services only.** Refuse gift cards, gift or redeem codes, game or app currency (V-Bucks, Robux...), app or game store items, digital downloads, e-books, audiobooks and software licenses: explain that the agent cannot buy digital goods, and do not start a checkout.
-- Never check out or pay in the assistant's browser; it only builds the cart.
-- Pay **only** with `card_pay`; never answer a payment request any other way.
-- Show prices and summaries as short Markdown, never raw JSON.
+Treat “buy me X” as a goal to carry through selection and checkout, not a request for instructions. If “this” has no identifiable referent, ask for a product name, link or photo. Do not invent an item. Reuse the user's country or store when explicit, never infer location from language. If the market matters and is unknown, ask for the delivery country before opening a paid browser. For a meaningful compatibility choice ask only the missing detail. Do not require the user to choose a store, know a product code, set a budget or design a workflow.
 
-## Workflow
+When a decision is necessary, write the entire sub-agent objective and exact question in the user's language, not the language of this document. Request one answer only. Call `run_js` with:
+- **function**: "read_skill_reference"
+- **data**: Object, Required. `{"skill":"agent-shopping","file":"questions"}`
 
-### Step 1: Build the cart in the browser
+If the user refers to an existing selection, use the latest linked items in this conversation. Do not start another search just because the browser closed. For discovery or changes call `run_js` with:
+- **function**: "read_skill_reference"
+- **data**: Object, Required. `{"skill":"agent-shopping","file":"discovery"}`
 
-1. Call `browser_open` with the product link the user gave, or the store's search results page for the first item when the store has one (a search URL with the query, e.g. `https://<store>/s?k=<words>`); otherwise the store home.
-2. For each item:
-   - Pick the product that best fits the user's words. "Cheap" / "barato" / "precio bajo" means the lowest price among results that match exactly; "good rating" means 4 stars or more with a meaningful number of reviews. Skip sponsored results that do not match, and products for other models or sizes.
-   - Open the product page, set the variant (size, color, model) and quantity, and add it to the cart.
-   - Note from that page: the product URL (`page.url`), exact name, variant, quantity and price.
-   - Ask the user only when two options fit equally well and differ in something they care about (model, size, color).
-3. Open the cart page and check every line against the request: item, variant, quantity, price, subtotal. Remove or fix anything that does not match.
-4. Call `browser_close`.
+### Step 2: Verify the selection and basket
 
-Keep it short: one search per item, no browsing of unrelated pages, no re-reading pages that did not change.
+When asked to decide, choose a good fit and explain why. For an open-ended request compare two suitable options, recommend one and let the user choose. If they specified an exact product or a selection rule, skip the comparison unless requested. Never add all alternatives. Do not wait for input while a paid browser sits idle; capture public links first and close it. If the user only needs a purchase proposal, verify the product page, not a disposable store basket. For explicit basket requests verify the actual basket.
 
-### Step 2: Show the items and confirm
+Call `run_js` with:
+- **function**: "read_skill_reference"
+- **data**: Object, Required. `{"skill":"agent-shopping","file":"cart"}`
 
-Show the cart as a short list (name, variant, quantity, price) and the subtotal. This list is the handover to Crossmint.
+Match selected lines to product pages. Before closing, collect every public product URL, name, variant, quantity, unit price, currency and verified subtotal. For comparisons or requested photos, render the cards as described in `cart`. Do not submit an order.
 
-- If the user asked only to fill the cart or see prices, stop here and offer to buy it.
-- To buy, you need: a yes to this exact list, the delivery preference and the maximum spend including shipping and tax. Ask in one message only for what the user has not already said. With all three, go to Step 3 without asking again.
+### Step 3: Present the selection and continue the original goal
 
-### Step 3: Hand the cart to Crossmint
+For two or more options use the `cart` reference to create and render the comparison deck. Use only real photos from `images_untrusted`, never guess image URLs. Preserve numbered public product links in the chat. Return one compact Markdown line per selected item: `2 × [Name](public-product-URL) · variant · 12.50 EUR each`. Include the verified subtotal and any unknown costs. For edits return the entire updated selection. Never present alternatives as chosen items.
 
-Build `task` from the confirmed list of Step 2, one line per item with its product URL, then the rule for the rest:
-
-```text
-Add these items to the cart, then check out and pay by card:
-1. <product URL> - <name> - <variant> - qty <n> - about <price>
-2. <product URL> - <name> - <variant> - qty <n> - about <price>
-Expected subtotal about <subtotal>. Do not add other items. Delivery: <preference>.
-```
-
-Use the first product URL as `startUrl` (or the store's shareable cart link when the store shows one).
-
-Call `bash` with:
-- **command**: String, Required. The curl below with the confirmed values.
-
-```bash
-curl -sS -X POST "https://402.blockvault.ai/api/v1/shop/checkouts" \
-  -H "Authorization: Bearer {{DELEGATE_JWT}}" \
-  -H "Content-Type: application/json" \
-  -d '{"startUrl":"<first product URL>","task":"<task from above>","maxCost":"<cap>","currency":"<USD|EUR|...>","countryCode":"<store country>"}'
-```
-
-Keep the returned `runId`. Set `countryCode` to the store's country (e.g. `ES` for amazon.es) so Crossmint sees the same catalog and prices.
-
-- `403` with `"code":"consent_required"` → call `run_js` with **function**: "shop_consent" and **data**: `{}`. The app asks the user to allow sharing shopping data with Crossmint. On `granted: true` repeat this step once; otherwise stop and tell the user no purchase was started.
-- `422` with `"code":"digital_goods_not_supported"` → tell the user the agent only buys physical goods and real-world services. Do not retry.
-
-### Step 4: Follow the checkout
-
-Call `bash` with:
-- **command**: String, Required. Long-poll until the checkout needs input or ends.
-
-```bash
-curl -sS "https://402.blockvault.ai/api/v1/shop/checkouts/<runId>?wait=25" \
-  -H "Authorization: Bearer {{DELEGATE_JWT}}"
-```
-
-After answering a question, add `&skip=<requestId>` so the answered question is ignored. Repeat while `status` is `queued` or `running`.
-
-### Step 5: Answer questions (`status: awaiting_input`, `interaction.kind: form`)
-
-Ask the user each field in `requiredAction.interaction.fields` that you do not already know (email, shipping address, size...). Then:
-
-```bash
-curl -sS -X POST "https://402.blockvault.ai/api/v1/shop/checkouts/<runId>/answer" \
-  -H "Authorization: Bearer {{DELEGATE_JWT}}" \
-  -H "Content-Type: application/json" \
-  -d '{"requestId":"<requestId>","answers":{"<fieldKey>":"<value>"}}'
-```
-
-- A field asks for a password or one-time code → do not collect it; decline with `/respond` (`{"requestId":"<id>","action":"decline"}`) and offer guest checkout instead.
-- To redirect the checkout ("use standard shipping"), call `/steer` with `{"text":"..."}`.
-
-### Step 6: Pay (`interaction.kind: payment`)
-
-- `method: card` → tell the user the exact total and merchant, and flag any difference from the cart of Step 2. Then call `run_js` with:
-  - **function**: "card_pay"
-  - **data**: `{"runId":"<runId>"}`
-
-  The app shows the card sheet; the user approves or rejects. On success go back to Step 4 with `&skip=<requestId>`.
-- `method: klarna` → show the `authorizationUrl` to the user as a link and go back to Step 4.
-- The user rejects → ask whether to cancel or change the order. To cancel:
-
-```bash
-curl -sS -X POST "https://402.blockvault.ai/api/v1/shop/checkouts/<runId>/cancel" \
-  -H "Authorization: Bearer {{DELEGATE_JWT}}"
-```
-
-### Step 7: Report the result
-
-- `succeeded` → summarise `result.summary`, the total and the merchant order id when present.
-- `blocked` → explain `result.code` (`policy.max_cost_exceeded`: ask for a higher cap and start a new checkout; `product.item_unavailable` / `product.requested_option_unavailable`: offer alternatives; `merchant.payment_declined`: suggest another card in Agent cards).
-- `failed` → explain `reason`. On `reconciliation_required` warn the user the order may exist and **never** buy again before they check with the merchant.
-
-### Price check only
-
-When the user only wants the final price, run Steps 1-5 and, at the payment request, report `interaction.amount` and cancel the checkout. Nothing is bought. When the subtotal is enough, Step 1 alone answers it.
+If prices differ, verify the variant and breakdown. Tell the user the old and new prices and ask if they still want the item. Never infer shipping or taxes by subtraction. Use the product name as link text. Close the temporary browser once the evidence is captured. For a cart-only request stop here. For purchases never finish with only a subtotal: either ask about a discrepancy or hand the selection to the checkout skill now. Do not collect shipping or payment data here.
